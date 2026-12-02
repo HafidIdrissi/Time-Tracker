@@ -68,6 +68,39 @@ class _SegmentTimelineParser(HTMLParser):
             self.titles.append(attributes["title"])
 
 
+class _TimelineLegendParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.items: list[tuple[str, str]] = []
+        self._item_text = ""
+        self._item_color = ""
+        self._in_item = False
+        self._in_swatch = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if tag == "li" and attributes.get("class") == "legend-item":
+            self._in_item = True
+            self._item_text = ""
+            self._item_color = ""
+        elif tag == "span" and self._in_item:
+            if attributes.get("class") == "legend-swatch":
+                self._in_swatch = True
+                style = attributes.get("style", "")
+                self._item_color = style.removeprefix("background:")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "span" and self._in_swatch:
+            self._in_swatch = False
+        elif tag == "li" and self._in_item:
+            self.items.append((self._item_text, self._item_color))
+            self._in_item = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_item and not self._in_swatch:
+            self._item_text += data
+
+
 class ReportingTests(unittest.TestCase):
     def test_duration_formatting(self) -> None:
         self.assertEqual(format_duration(0), "0 min")
@@ -134,6 +167,79 @@ class ReportingTests(unittest.TestCase):
         self.assertNotIn("<script", html)
         self.assertNotIn("<link", html)
         self.assertNotIn("url(", html)
+
+    def test_timeline_legend_labels_active_idle_and_shared_color_categories(self) -> None:
+        start = datetime(2026, 7, 20, 9, 0, tzinfo=timezone.utc).astimezone()
+        examples = (
+            (
+                "active-only",
+                [
+                    ReportPeriod(
+                        "demo-editor.exe",
+                        "Fictional active task",
+                        start,
+                        start + timedelta(minutes=5),
+                        300,
+                        False,
+                        "Writing",
+                        "#4f46e5",
+                    )
+                ],
+                [("Writing", "#4f46e5")],
+            ),
+            (
+                "idle-only",
+                [
+                    ReportPeriod(
+                        "Idle",
+                        "No keyboard or mouse activity",
+                        start,
+                        start + timedelta(minutes=5),
+                        300,
+                        True,
+                        "Idle",
+                        "#94a3b8",
+                    )
+                ],
+                [("Idle", "#94a3b8")],
+            ),
+            (
+                "shared-color",
+                [
+                    ReportPeriod(
+                        "demo-notes.exe",
+                        "Fictional research",
+                        start,
+                        start + timedelta(minutes=5),
+                        300,
+                        False,
+                        "Research",
+                        "#2563eb",
+                    ),
+                    ReportPeriod(
+                        "demo-planner.exe",
+                        "Fictional planning",
+                        start + timedelta(minutes=5),
+                        start + timedelta(minutes=10),
+                        300,
+                        False,
+                        "Planning",
+                        "#2563eb",
+                    ),
+                ],
+                [("Planning", "#2563eb"), ("Research", "#2563eb")],
+            ),
+        )
+
+        for name, periods, expected_items in examples:
+            with self.subTest(example=name):
+                html = render_html(periods, date(2026, 7, 20), date(2026, 7, 20))
+                parser = _TimelineLegendParser()
+                parser.feed(html)
+
+                self.assertEqual(parser.items, expected_items)
+                self.assertIn("@media print", html)
+                self.assertIn("aria-label=\"Timeline categories\"", html)
 
     def test_window_titles_are_direction_isolated_without_changing_text(self) -> None:
         # Fictional mixed-direction titles; no real activity data.
