@@ -185,6 +185,33 @@ class ReportCliValidationTests(unittest.TestCase):
         self.assertNotIn("Traceback", stderr)
         self.assertNotIn("Report generated:", stdout)
 
+    def test_invalid_date_formats(self) -> None:
+        # Reject compact dates
+        code, _stdout, stderr = self._run(["report.py", "--date", "20261009"])
+        self.assertEqual(code, 2)
+        self.assertIn("YYYY-MM-DD", stderr)
+
+        code, _stdout, stderr = self._run(["report.py", "--from", "20261009", "--to", "2026-10-15"])
+        self.assertEqual(code, 2)
+        self.assertIn("YYYY-MM-DD", stderr)
+
+        code, _stdout, stderr = self._run(["report.py", "--from", "2026-10-09", "--to", "20261015"])
+        self.assertEqual(code, 2)
+        self.assertIn("YYYY-MM-DD", stderr)
+
+        # Reject week dates
+        code, _stdout, stderr = self._run(["report.py", "--date", "2026-W41-5"])
+        self.assertEqual(code, 2)
+        self.assertIn("YYYY-MM-DD", stderr)
+
+        code, _stdout, stderr = self._run(["report.py", "--from", "2026-W41-5", "--to", "2026-10-11"])
+        self.assertEqual(code, 2)
+        self.assertIn("YYYY-MM-DD", stderr)
+
+        code, _stdout, stderr = self._run(["report.py", "--from", "2026-10-09", "--to", "2026-W41-7"])
+        self.assertEqual(code, 2)
+        self.assertIn("YYYY-MM-DD", stderr)
+
 
 class ReportCliHomePathTests(unittest.TestCase):
     def _run(self, arguments: list[str]) -> tuple[object, str, str]:
