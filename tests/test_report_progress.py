@@ -87,6 +87,7 @@ class ReportProgressTests(unittest.TestCase):
         self.app.report_copy_button = FakeWidget()
         self.app.report_copy_button.configure(state="disabled")
         self.app.report_date_entry = FakeWidget()
+        self.app.report_today_button = FakeWidget()
         self.app.messages = queue.Queue()
         self.app.closing = True
         self.app.root = mock.Mock()
