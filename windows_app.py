@@ -439,13 +439,20 @@ class TimeTrackerApp:
         ).grid(row=1, column=0, sticky="w", pady=(12, 4))
         self.report_date_entry = ttk.Entry(report_card, textvariable=self.report_date, width=18)
         self.report_date_entry.grid(row=2, column=0, sticky="w")
+        self.report_today_button = ttk.Button(
+            report_card,
+            text="Today",
+            command=self.set_report_date_today,
+            style="App.TButton",
+        )
+        self.report_today_button.grid(row=2, column=1, sticky="w", padx=(8, 0))
         self.report_button = ttk.Button(
             report_card,
             text="Generate and open report",
             command=self.generate_selected_report,
             style="Accent.TButton",
         )
-        self.report_button.grid(row=2, column=1, sticky="w", padx=(12, 0))
+        self.report_button.grid(row=2, column=2, sticky="w", padx=(12, 0))
         self.report_copy_button = ttk.Button(
             report_card,
             text="Copy report path",
@@ -453,21 +460,21 @@ class TimeTrackerApp:
             style="App.TButton",
             state="disabled",
         )
-        self.report_copy_button.grid(row=2, column=2, sticky="w", padx=(10, 0))
+        self.report_copy_button.grid(row=2, column=3, sticky="w", padx=(10, 0))
         ttk.Button(
             report_card,
             text="Open reports folder",
             command=self.open_reports_directory,
             style="App.TButton",
-        ).grid(row=2, column=3, sticky="w", padx=(10, 0))
-        report_card.columnconfigure(4, weight=1)
+        ).grid(row=2, column=4, sticky="w", padx=(10, 0))
+        report_card.columnconfigure(5, weight=1)
         ttk.Label(
             report_card,
             textvariable=self.report_status_text,
             background="#ffffff",
             foreground="#475569",
             wraplength=900,
-        ).grid(row=3, column=0, columnspan=5, sticky="w", pady=(10, 0))
+        ).grid(row=3, column=0, columnspan=6, sticky="w", pady=(10, 0))
         
         self.open_report_checkbox = ttk.Checkbutton(
             report_card,
@@ -825,6 +832,7 @@ class TimeTrackerApp:
                     should_open = getattr(self, "_should_open_report", True)
                     self.report_output_path = output_path
                     self.report_copy_button.configure(state="normal")
+                    self.report_today_button.configure(state="normal")
                     self.report_status_text.set(f"Report generated: {output_path}")
                     if should_open:
                         try:
@@ -844,6 +852,7 @@ class TimeTrackerApp:
                     )
                     self.report_button.configure(state="normal")
                     self.report_date_entry.configure(state="normal")
+                    self.report_today_button.configure(state="normal")
         except queue.Empty:
             pass
         if not self.closing:
@@ -1278,6 +1287,9 @@ class TimeTrackerApp:
             return local_example
         return bundled_resource("config.example.json")
 
+    def set_report_date_today(self) -> None:
+        self.report_date.set(date.today().isoformat())
+
     def generate_selected_report(self) -> None:
         var = getattr(self, "open_report_var", None)
         if var is not None:
@@ -1295,6 +1307,7 @@ class TimeTrackerApp:
         self.report_output_path = None
         self.report_copy_button.configure(state="disabled")
         self.report_status_text.set("Generating report\u2026")
+        self.report_today_button.configure(state="disabled")
         threading.Thread(
             target=self._report_worker,
             args=(selected_day,),
