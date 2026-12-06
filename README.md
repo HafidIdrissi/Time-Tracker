@@ -456,6 +456,14 @@ python track.py --interval 5 --idle-after 180
 Stop the terminal tracker with `Ctrl+C`. Do not run two trackers against
 the same database at the same time.
 
+For a short bounded recording, pass `--duration` with a number of seconds.
+The tracker stops by itself at that point; omitting the option keeps the
+default of running until `Ctrl+C`:
+
+```powershell
+python track.py --duration 300
+```
+
 
 Generate reports:
 
