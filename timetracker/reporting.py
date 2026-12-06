@@ -119,6 +119,29 @@ def _render_timeline_chart(
     return "".join(rows)
 
 
+def _render_timeline_legend(
+    periods: list[ReportPeriod], start_day: date, end_day: date
+) -> str:
+    range_start = local_midnight(start_day)
+    range_end = local_midnight(end_day + timedelta(days=1))
+    categories = sorted(
+        {
+            (period.category, period.color)
+            for period in periods
+            if period.started_at < range_end and period.ended_at > range_start
+        }
+    )
+    if not categories:
+        return ""
+    items = "".join(
+        '<li class="legend-item">'
+        f'<span class="legend-swatch" style="background:{escape(color, quote=True)}"></span>'
+        f"<span>{escape(name)}</span></li>"
+        for name, color in categories
+    )
+    return f'<ul class="timeline-legend" aria-label="Timeline categories">{items}</ul>'
+
+
 def _isolated(text: str) -> str:
     """Escape text and isolate its direction from the surrounding LTR layout."""
 
@@ -204,6 +227,7 @@ def render_html(
     )
     generated_at = datetime.now().astimezone().strftime("%Y-%m-%d at %H:%M")
     timeline_chart = _render_timeline_chart(periods, start_day, end_day)
+    timeline_legend = _render_timeline_legend(periods, start_day, end_day)
 
     return f"""<!doctype html>
 <html lang="en">
@@ -229,6 +253,9 @@ def render_html(
     .categories {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }}
     .category-card {{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:9px; padding:12px; border:1px solid var(--line); border-radius:10px; }}
     .dot {{ width:10px; height:10px; border-radius:50%; }}
+    .timeline-legend {{ display:flex; flex-wrap:wrap; gap:8px 16px; list-style:none; margin:0 0 16px; padding:0; }}
+    .legend-item {{ display:inline-flex; align-items:center; gap:7px; }}
+    .legend-swatch {{ width:12px; height:12px; flex:none; border:1px solid #64748b; border-radius:3px; }}
     .day-row {{ display:grid; grid-template-columns:52px 1fr; gap:10px; align-items:center; margin:12px 0; }}
     .day-label {{ color:var(--muted); font-variant-numeric:tabular-nums; }}
     .day-track {{ position:relative; height:28px; overflow:hidden; border-radius:7px;
@@ -247,7 +274,7 @@ def render_html(
     .empty {{ color:var(--muted); text-align:center; padding:20px; }}
     footer {{ color:var(--muted); text-align:center; margin-top:20px; font-size:12px; }}
     @media (max-width:760px) {{ .cards,.grid {{ grid-template-columns:1fr; }} header {{ align-items:start; flex-direction:column; }} .timeline-table {{ overflow:auto; }} }}
-    @media print {{ body {{ background:white; }} main {{ width:100%; margin:0; }} .panel,.card {{ break-inside:avoid; box-shadow:none; }} }}
+    @media print {{ body {{ background:white; }} main {{ width:100%; margin:0; }} .panel,.card,.timeline-legend {{ break-inside:avoid; }} .panel,.card {{ box-shadow:none; }} }}
   </style>
 </head>
 <body>
@@ -264,6 +291,7 @@ def render_html(
   <section class="panel"><h2>Totals by category</h2><div class="categories">{category_cards}</div></section>
   <section class="panel">
     <h2>Timeline overview</h2>
+    {timeline_legend}
     <div class="axis"><span></span><div class="ticks"><span>00 h</span><span>06 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div></div>
     {timeline_chart}
   </section>
