@@ -11,7 +11,7 @@ import re
 
 from timetracker import __version__
 from timetracker.categories import CategoryConfigError, load_categorizer
-from timetracker.reporting import generate_report
+from timetracker.reporting import MAX_REPORT_DAY, MIN_REPORT_DAY, generate_report, validate_report_range
 
 
 def parse_date(value: str) -> date:
@@ -66,6 +66,12 @@ def main() -> int:
     end_day = args.date or args.end_date or start_day
     if end_day < start_day:
         parser.error("--to must be later than or equal to --from")
+    try:
+        validate_report_range(start_day, end_day)
+    except ValueError:
+        parser.error(
+            f"dates must be between {MIN_REPORT_DAY:%Y-%m-%d} and {MAX_REPORT_DAY:%Y-%m-%d}"
+        )
 
     config_path = args.config
     if config_path is None:

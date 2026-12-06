@@ -175,6 +175,110 @@ class ReportCliValidationTests(unittest.TestCase):
             self.assertEqual(generate.call_args.kwargs["start_day"], date(2026, 7, 14))
             self.assertEqual(generate.call_args.kwargs["end_day"], date(2026, 7, 20))
 
+    def test_last_representable_day_is_rejected_before_database_or_output_work(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "activity.db"
+            config = root / "config.json"
+            config.write_text('{"categories": []}', encoding="utf-8")
+            output = root / "report.html"
+            code, stdout, stderr = self._run([
+                "report.py",
+                "--date", "9999-12-31",
+                "--database", str(database),
+                "--config", str(config),
+                "--output", str(output),
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("9999-12-30", stderr)
+            self.assertNotIn("Traceback", stderr)
+            self.assertEqual(stdout, "")
+            self.assertFalse(database.exists())
+            self.assertFalse(output.exists())
+
+    def test_largest_supported_end_and_normal_range_generate_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config.json"
+            config.write_text('{"categories": []}', encoding="utf-8")
+            for day, name in (("9999-12-30", "last.html"), ("2026-07-20", "normal.html")):
+                output = root / name
+                code, stdout, stderr = self._run([
+                    "report.py",
+                    "--date", day,
+                    "--database", str(root / f"{name}.db"),
+                    "--config", str(config),
+                    "--output", str(output),
+                ])
+                self.assertEqual(code, 0, stderr)
+                self.assertIn("Report generated:", stdout)
+                self.assertTrue(output.exists())
+
+    def test_reversed_range_is_rejected_before_database_or_output_work(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "activity.db"
+            config = root / "config.json"
+            config.write_text('{"categories": []}', encoding="utf-8")
+            output = root / "report.html"
+            code, stdout, stderr = self._run([
+                "report.py",
+                "--from", "2026-07-20",
+                "--to", "2026-07-01",
+                "--database", str(database),
+                "--config", str(config),
+                "--output", str(output),
+            ])
+            self.assertEqual(code, 2)
+            self.assertIn("--to", stderr)
+            self.assertEqual(stdout, "")
+            self.assertFalse(database.exists())
+            self.assertFalse(output.exists())
+
+    def test_generate_report_api_rejects_unsupported_ranges_before_database_or_output_work(self) -> None:
+        from timetracker.categories import Categorizer
+        from timetracker.reporting import generate_report
+
+        categorizer = Categorizer([])
+        cases = (
+            (date(9999, 12, 31), date(9999, 12, 31)),
+            (date(2026, 7, 20), date(2026, 7, 1)),
+            (date(1, 1, 1), date(1, 1, 1)),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for start_day, end_day in cases:
+                database = root / f"{start_day.isoformat()}-{end_day.isoformat()}.db"
+                output = root / f"{start_day.isoformat()}-{end_day.isoformat()}.html"
+                with self.assertRaises(ValueError):
+                    generate_report(
+                        database_path=database,
+                        output_path=output,
+                        start_day=start_day,
+                        end_day=end_day,
+                        categorizer=categorizer,
+                    )
+                self.assertFalse(database.exists())
+                self.assertFalse(output.exists())
+
+    def test_generate_report_api_keeps_existing_output_when_rejected(self) -> None:
+        from timetracker.categories import Categorizer
+        from timetracker.reporting import generate_report
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "report.html"
+            output.write_text("previous report", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                generate_report(
+                    database_path=root / "activity.db",
+                    output_path=output,
+                    start_day=date(9999, 12, 31),
+                    end_day=date(9999, 12, 31),
+                    categorizer=Categorizer([]),
+                )
+            self.assertEqual(output.read_text(encoding="utf-8"), "previous report")
+
     def test_invalid_configuration_returns_a_concise_error(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             config = Path(directory) / "config.json"

@@ -25,10 +25,35 @@ class ReportPeriod:
     color: str
 
 
+# Days a report may cover. The lower bound leaves room for local-time conversion
+# of midnight; the upper bound leaves room for the exclusive end (day + 1).
+MIN_REPORT_DAY = date(1, 1, 2)
+MAX_REPORT_DAY = date(9999, 12, 30)
+
+
+def validate_report_range(start_day: date, end_day: date) -> None:
+    """Raise ValueError if the range is reversed or outside the supported bounds."""
+
+    if end_day < start_day:
+        raise ValueError("end day must be later than or equal to start day")
+    if start_day < MIN_REPORT_DAY or end_day > MAX_REPORT_DAY:
+        raise ValueError(
+            f"report days must be between {MIN_REPORT_DAY:%Y-%m-%d} "
+            f"and {MAX_REPORT_DAY:%Y-%m-%d}"
+        )
+
+
 def local_midnight(day: date) -> datetime:
     """Create local midnight while respecting the offset for that specific date."""
 
-    return datetime.combine(day, time.min).astimezone()
+    naive = datetime.combine(day, time.min)
+    try:
+        return naive.astimezone()
+    except (OverflowError, ValueError):
+        # Converting the last supported midnight to UTC can overflow in zones
+        # west of UTC. Reuse the offset of the previous local midnight instead.
+        previous = datetime.combine(day - timedelta(days=1), time.min).astimezone()
+        return naive.replace(tzinfo=previous.tzinfo)
 
 
 def format_duration(seconds: float) -> str:
@@ -315,8 +340,13 @@ def generate_report(
     end_day: date,
     categorizer: Categorizer,
 ) -> Path:
-    """Generate a report file and return its resolved path."""
+    """Generate a report file and return its resolved path.
 
+    Raises ValueError for reversed or unsupported date ranges before any
+    database or output file is touched.
+    """
+
+    validate_report_range(start_day, end_day)
     range_start = local_midnight(start_day)
     range_end = local_midnight(end_day + timedelta(days=1))
     with ActivityDatabase(database_path) as database:
