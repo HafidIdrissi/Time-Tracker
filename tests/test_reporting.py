@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 
 from timetracker import __version__
-from timetracker.reporting import ReportPeriod, format_duration, render_html
+from timetracker.reporting import ReportPeriod, format_duration, local_midnight, render_html
 
 
 class _TableCellParser(HTMLParser):
@@ -167,6 +167,54 @@ class ReportingTests(unittest.TestCase):
         self.assertNotIn("<script", html)
         self.assertNotIn("<link", html)
         self.assertNotIn("url(", html)
+
+    def test_latest_recorded_time_uses_latest_period_end_with_offset(self) -> None:
+        def make_period(started_at: datetime, ended_at: datetime) -> ReportPeriod:
+            return ReportPeriod(
+                application="editor.exe",
+                window_title="Fictional notes",
+                started_at=started_at,
+                ended_at=ended_at,
+                duration_seconds=(ended_at - started_at).total_seconds(),
+                is_idle=False,
+                category="Work",
+                color="#4f46e5",
+            )
+
+        plus_two = timezone(timedelta(hours=2))
+        # Unsorted: the latest end (08:00 UTC) is listed first.
+        periods = [
+            make_period(
+                datetime(2026, 7, 20, 7, 30, tzinfo=timezone.utc),
+                datetime(2026, 7, 20, 8, 0, tzinfo=timezone.utc),
+            ),
+            make_period(
+                datetime(2026, 7, 20, 8, 0, tzinfo=plus_two),
+                datetime(2026, 7, 20, 9, 0, tzinfo=plus_two),
+            ),
+        ]
+        html = render_html(periods, date(2026, 7, 20), date(2026, 7, 20))
+        self.assertIn("Latest recorded activity: 2026-07-20 08:00+00:00", html)
+
+        empty = render_html([], date(2026, 7, 20), date(2026, 7, 20))
+        self.assertIn("No recorded activity in this period", empty)
+
+        # A period running past the report's last day is clipped to the day's end.
+        day_end = local_midnight(date(2026, 7, 21)).isoformat(sep=" ", timespec="minutes")
+        overflow = make_period(
+            local_midnight(date(2026, 7, 20)) + timedelta(hours=23),
+            local_midnight(date(2026, 7, 21)) + timedelta(hours=2),
+        )
+        html = render_html([overflow], date(2026, 7, 20), date(2026, 7, 20))
+        self.assertIn(f"Latest recorded activity: {day_end}", html)
+
+        # A period entirely after the report's last day does not count.
+        later = make_period(
+            local_midnight(date(2026, 7, 22)),
+            local_midnight(date(2026, 7, 22)) + timedelta(hours=1),
+        )
+        html = render_html([later], date(2026, 7, 20), date(2026, 7, 20))
+        self.assertIn("No recorded activity in this period", html)
 
     def test_timeline_legend_labels_active_idle_and_shared_color_categories(self) -> None:
         start = datetime(2026, 7, 20, 9, 0, tzinfo=timezone.utc).astimezone()

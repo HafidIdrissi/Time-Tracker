@@ -226,6 +226,21 @@ def render_html(
         else f"from {start_day:%Y-%m-%d} to {end_day:%Y-%m-%d}"
     )
     generated_at = datetime.now().astimezone().strftime("%Y-%m-%d at %H:%M")
+    range_start = local_midnight(start_day)
+    range_end = local_midnight(end_day + timedelta(days=1))
+    latest_ended_at = max(
+        (
+            min(period.ended_at, range_end)
+            for period in periods
+            if min(period.ended_at, range_end) > max(period.started_at, range_start)
+        ),
+        default=None,
+    )
+    latest_recorded = (
+        latest_ended_at.isoformat(sep=" ", timespec="minutes")
+        if latest_ended_at
+        else "No recorded activity in this period"
+    )
     timeline_chart = _render_timeline_chart(periods, start_day, end_day)
     timeline_legend = _render_timeline_legend(periods, start_day, end_day)
 
@@ -282,6 +297,7 @@ def render_html(
   <header>
     <div><div class="eyebrow">Local Time Tracker</div><h1>Activity Report</h1><div class="muted">{escape(period_label)}</div></div>
     <div class="muted">Generated locally on {generated_at}</div>
+    <div class="muted">Latest recorded activity: {escape(latest_recorded)}</div>
   </header>
   <section class="cards">
     <div class="card"><span class="muted">Active time</span><strong>{format_duration(active_seconds)}</strong></div>
