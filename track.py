@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import logging
 import math
+import sqlite3
 from pathlib import Path
 
 from timetracker import __version__
@@ -57,7 +58,14 @@ def main() -> int:
         if not math.isfinite(args.idle_after) or args.idle_after <= 0:
             raise ValueError("--idle-after must be finite and greater than zero")
         provider = WindowsActivityProvider()
-        with ActivityDatabase(args.database) as database:
+        try:
+            database_context = ActivityDatabase(args.database)
+        except OSError as exc:
+            # Only failures opening the database path are treated as expected here;
+            # other OS errors keep their traceback.
+            logging.error("%s", exc)
+            return 1
+        with database_context as database:
             tracker = ActivityTracker(
                 database=database,
                 provider=provider,
@@ -68,7 +76,7 @@ def main() -> int:
                 tracker.run()
             except KeyboardInterrupt:
                 tracker.stop()
-    except (RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError, sqlite3.Error) as exc:
         logging.error("%s", exc)
         return 1
     return 0
