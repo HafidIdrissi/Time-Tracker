@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
+from pathlib import Path
 
 from timetracker import __version__
-from timetracker.reporting import ReportPeriod, format_duration, render_html
+from timetracker.categories import load_categorizer
+from timetracker.database import ActivityDatabase
+from timetracker.reporting import ReportPeriod, format_duration, generate_report, render_html
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
 class _TableCellParser(HTMLParser):
@@ -403,6 +409,27 @@ class ReportingTests(unittest.TestCase):
         unicode_parser.feed(unicode_html)
         self.assertEqual(unicode_parser.cells["Applications"][0][0]["text"], "éditeur.exe")
         self.assertEqual(unicode_parser.cells["Detailed timeline"][0][2]["text"], "Travail")
+
+
+class GenerateReportOutputAliasTests(unittest.TestCase):
+    def test_output_path_aliasing_the_database_is_rejected_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database = root / "activity.db"
+            with ActivityDatabase(database):
+                pass
+            before = database.read_bytes()
+            categorizer = load_categorizer(REPOSITORY_ROOT / "config.example.json")
+            with self.assertRaises(ValueError) as raised:
+                generate_report(
+                    database_path=database,
+                    output_path=root / "." / "activity.db",
+                    start_day=date(2026, 1, 1),
+                    end_day=date(2026, 1, 1),
+                    categorizer=categorizer,
+                )
+            self.assertIn("different file", str(raised.exception))
+            self.assertEqual(database.read_bytes(), before)
 
 
 if __name__ == "__main__":
