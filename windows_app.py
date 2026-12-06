@@ -1290,6 +1290,13 @@ class TimeTrackerApp:
         except (TypeError, ValueError):
             messagebox.showwarning("Invalid date", "Use the YYYY-MM-DD format.")
             return
+        output = REPORTS_DIRECTORY / f"report-{selected_day.isoformat()}.html"
+        if output.exists() and not messagebox.askyesno(
+            "Replace report?",
+            f"A report already exists for {selected_day.isoformat()}:\n"
+            f"{output}\n\nReplace it?",
+        ):
+            return
         self.report_button.configure(state="disabled")
         self.report_date_entry.configure(state="disabled")
         self.report_output_path = None
