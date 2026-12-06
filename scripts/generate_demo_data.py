@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import sqlite3
 import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -63,11 +66,40 @@ def generate_demo_database(output_directory: str | Path) -> Path:
     if database_path.exists() or Path(str(database_path) + "-wal").exists():
         raise FileExistsError(f"Refusing to overwrite {database_path}")
     destination_dir.mkdir(parents=True, exist_ok=True)
-    with ActivityDatabase(database_path) as database:
-        for state, started_at, ended_at in demo_rows():
-            period_id = database.create_period(state, started_at)
-            database.update_period(period_id, started_at, ended_at)
+    attempt_dir = Path(tempfile.mkdtemp(prefix=".activity-demo-", dir=destination_dir))
+    try:
+        staged_path = attempt_dir / "activity.db"
+        with ActivityDatabase(staged_path) as database:
+            for state, started_at, ended_at in demo_rows():
+                period_id = database.create_period(state, started_at)
+                database.update_period(period_id, started_at, ended_at)
+        _publish_complete_database(staged_path, database_path)
+    finally:
+        shutil.rmtree(attempt_dir, ignore_errors=True)
     return database_path
+
+
+def _publish_complete_database(staged_path: Path, database_path: Path) -> None:
+    """Expose the finished staged database at ``database_path`` without replacing anything."""
+
+    # A hard link fails if another activity.db appeared meanwhile, so nothing
+    # is ever replaced. Some filesystems lack hard links; then fall back to an
+    # exclusive-create copy, which has the same refusal behaviour.
+    try:
+        os.link(staged_path, database_path)
+        return
+    except FileExistsError as exc:
+        raise FileExistsError(f"Refusing to overwrite {database_path}") from exc
+    except OSError:
+        pass
+    try:
+        with staged_path.open("rb") as source, database_path.open("xb") as target:
+            shutil.copyfileobj(source, target)
+    except FileExistsError as exc:
+        raise FileExistsError(f"Refusing to overwrite {database_path}") from exc
+    except BaseException:
+        database_path.unlink(missing_ok=True)
+        raise
 
 
 def build_parser() -> argparse.ArgumentParser:

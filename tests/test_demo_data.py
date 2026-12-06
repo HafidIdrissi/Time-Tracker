@@ -144,6 +144,57 @@ class DemoDataTests(unittest.TestCase):
             self.assertTrue(clean.is_file())
             self.assertGreaterEqual(len(stored_rows(clean)), 4)
 
+    def test_failed_generation_publishes_no_partial_database(self) -> None:
+        generator = load_generator()
+        original_update = ActivityDatabase.update_period
+        calls = {"count": 0}
+
+        def fail_on_second_update(database, *args, **kwargs):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise sqlite3.OperationalError("injected failure")
+            return original_update(database, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "demo"
+            with mock.patch.object(ActivityDatabase, "update_period", fail_on_second_update):
+                with self.assertRaises(sqlite3.OperationalError):
+                    generator.generate_demo_database(output)
+
+            self.assertFalse((output / "activity.db").exists(), "partial activity.db was published")
+            self.assertEqual(list(output.iterdir()), [])
+
+            retry = generator.generate_demo_database(output)
+            self.assertTrue(retry.is_file())
+            self.assertGreaterEqual(len(stored_rows(retry)), 4)
+
+    def test_concurrent_database_is_kept_when_publication_loses_race(self) -> None:
+        generator = load_generator()
+        real_link = os.link
+
+        def concurrent_link(source, destination):
+            Path(destination).write_bytes(b"concurrent-activity")
+            raise FileExistsError(destination)
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "demo"
+            with mock.patch("os.link", concurrent_link):
+                with self.assertRaises(FileExistsError):
+                    generator.generate_demo_database(output)
+            self.assertEqual((output / "activity.db").read_bytes(), b"concurrent-activity")
+            self.assertEqual([path.name for path in output.iterdir()], ["activity.db"])
+            self.assertIs(os.link, real_link)
+
+    def test_copy_fallback_publishes_complete_database_without_sidecars(self) -> None:
+        generator = load_generator()
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "demo"
+            with mock.patch("os.link", side_effect=PermissionError("hard links unsupported")):
+                published = generator.generate_demo_database(output)
+            self.assertEqual(published, output / "activity.db")
+            self.assertEqual(sorted(path.name for path in output.iterdir()), ["activity.db"])
+            self.assertGreaterEqual(len(stored_rows(published)), 4)
+
     def test_version_exits_without_output_or_database_access(self) -> None:
         generator = load_generator()
         repository = Path(__file__).resolve().parents[1]
