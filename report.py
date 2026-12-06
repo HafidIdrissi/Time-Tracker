@@ -7,6 +7,7 @@ import argparse
 import sqlite3
 from datetime import date
 from pathlib import Path
+import re
 
 from timetracker import __version__
 from timetracker.categories import CategoryConfigError, load_categorizer
@@ -14,6 +15,8 @@ from timetracker.reporting import generate_report
 
 
 def parse_date(value: str) -> date:
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value, flags=re.ASCII) is None:
+        raise argparse.ArgumentTypeError("expected format: YYYY-MM-DD")
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
