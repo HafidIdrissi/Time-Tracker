@@ -98,6 +98,8 @@ def export_activity(database_path: str | Path, destination: str | Path, file_for
     destination_path = Path(destination)
     if _same_file(source_path, destination_path):
         raise ValueError("The export destination must be a different file from the activity database")
+    if source_path.exists() and not source_path.is_file():
+        raise ValueError("The activity database must be a file")
 
     destination_path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(

@@ -241,6 +241,28 @@ class ExportTests(unittest.TestCase):
                 "[]\n",
         )
 
+    def test_directory_source_is_rejected_without_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "activity_dir"
+            source.mkdir()
+
+            existing = root / "existing.json"
+            existing.write_text("keep existing export", encoding="utf-8")
+            new_destination = root / "new_dir" / "out.json"
+
+            for destination in (existing, new_destination):
+                with self.subTest(destination=destination.name):
+                    with self.assertRaisesRegex(ValueError, "must be a file"):
+                        export_activity(source, destination, "json")
+                    self.assertFalse((root / "new_dir").exists())
+                    self.assertEqual(
+                        list(root.glob("**/.*.tmp")),
+                        [],
+                    )
+
+            self.assertEqual(existing.read_text(encoding="utf-8"), "keep existing export")
+
     def test_json_streaming_equivalence(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
