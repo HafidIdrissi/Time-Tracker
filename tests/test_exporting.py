@@ -172,6 +172,42 @@ class ExportTests(unittest.TestCase):
                         temporary_files_before,
                     )
 
+    def test_write_and_replace_failures_preserve_existing_exports(self) -> None:
+        cases = (
+            ("csv", csv.DictWriter, "writerows"),
+            ("json", json, "dumps"),
+            ("csv", Path, "replace"),
+            ("json", Path, "replace"),
+        )
+        for file_format, owner, operation in cases:
+            with self.subTest(file_format=file_format, operation=operation), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = self._database(root)
+                with ActivityDatabase(source) as database:
+                    original_periods = database.all_periods()
+
+                output = root / "exports"
+                output.mkdir()
+                destination = output / f"activity.{file_format}"
+                sibling = output / f".{destination.name}.unrelated.tmp"
+                destination.write_bytes(b"previous export\r\n")
+                sibling.write_bytes(b"unrelated file")
+
+                with mock.patch.object(owner, operation, side_effect=OSError("injected failure")):
+                    with self.assertRaisesRegex(OSError, "injected failure"):
+                        export_activity(source, destination, file_format)
+
+                self.assertEqual(destination.read_bytes(), b"previous export\r\n")
+                self.assertEqual(sibling.read_bytes(), b"unrelated file")
+                self.assertEqual(set(output.iterdir()), {destination, sibling})
+                with ActivityDatabase(source) as database:
+                    self.assertEqual(database.all_periods(), original_periods)
+
+                export_activity(source, destination, file_format)
+                with destination.open(encoding="utf-8", newline="") as handle:
+                    rows = list(csv.DictReader(handle)) if file_format == "csv" else json.load(handle)
+                self.assertEqual([row["application"] for row in rows], ["notes.exe", "Idle"])
+
     def test_cursor_closes_on_early_termination(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = self._database(Path(directory))
