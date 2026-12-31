@@ -892,9 +892,18 @@ class TimeTrackerApp:
                 self.period_count_text.set(str(len(periods)))
                 self._show_recent_periods(recent_periods)
         except (OSError, sqlite3.Error):
-            pass
+            self._show_summary_error()
         if not self.closing:
             self.root.after(2000, self._refresh_summary)
+
+    def _show_summary_error(self) -> None:
+        """Replace stale dashboard totals with an unavailable marker."""
+
+        self.active_text.set("—")
+        self.idle_text.set("—")
+        self.app_count_text.set("—")
+        self.period_count_text.set("—")
+        self._show_recent_periods([])
 
     def _show_analysis_error(self) -> None:
         """Replace visible analysis with an explicit refresh failure."""
