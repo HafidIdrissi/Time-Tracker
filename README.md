@@ -383,6 +383,21 @@ requires `--config` and reads the exact file path you provide.
 ```
 
 The first matching category wins, so place specific rules before broad rules.
+A category may also include an optional `applications` list. When present, the
+rule matches only if the application name equals one listed name
+(case-insensitive) and a keyword also matches. The list must be non-empty and
+contain only non-empty strings. Omit it to keep keyword-only matching. Fictional
+example:
+
+```json
+{
+  "name": "Design",
+  "color": "#14b8a6",
+  "keywords": ["mockup"],
+  "applications": ["DesignTool.exe", "sketchpad.exe"]
+}
+```
+
 Repeated object keys are rejected as a configuration error.
 Preview one synthetic application and title without tracking or a database:
 
