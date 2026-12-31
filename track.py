@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import logging
 import math
+import threading
 from pathlib import Path
 
 from timetracker import __version__
@@ -37,6 +38,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Idle threshold in seconds (default: 180)",
     )
     parser.add_argument(
+        "--duration",
+        type=float,
+        default=None,
+        help="Stop after this many seconds (default: run until Ctrl+C)",
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"%(prog)s {__version__}",
@@ -56,6 +63,13 @@ def main() -> int:
             raise ValueError("--interval must be finite and greater than zero")
         if not math.isfinite(args.idle_after) or args.idle_after <= 0:
             raise ValueError("--idle-after must be finite and greater than zero")
+        if args.duration is not None and (
+            not math.isfinite(args.duration) or args.duration <= 0
+        ):
+            raise ValueError("--duration must be finite and greater than zero")
+        if args.duration is not None and args.duration > threading.TIMEOUT_MAX:
+            # threading.Timer raises OverflowError in its thread above this limit, so reject it up front.
+            raise ValueError(f"--duration must be at most {threading.TIMEOUT_MAX:g} seconds")
         provider = WindowsActivityProvider()
         with ActivityDatabase(args.database) as database:
             tracker = ActivityTracker(
@@ -64,10 +78,19 @@ def main() -> int:
                 poll_interval=args.interval,
                 idle_threshold=args.idle_after,
             )
+            deadline = None
+            if args.duration is not None:
+                # tracker.stop() only sets an event, so it is safe to call from the timer thread.
+                deadline = threading.Timer(args.duration, tracker.stop)
+                deadline.daemon = True
+                deadline.start()
             try:
                 tracker.run()
             except KeyboardInterrupt:
                 tracker.stop()
+            finally:
+                if deadline is not None:
+                    deadline.cancel()
     except (RuntimeError, ValueError) as exc:
         logging.error("%s", exc)
         return 1
