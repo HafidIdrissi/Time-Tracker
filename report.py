@@ -87,7 +87,7 @@ def main() -> int:
             end_day=end_day,
             categorizer=categorizer,
         )
-    except (CategoryConfigError, OSError, sqlite3.Error) as exc:
+    except (CategoryConfigError, OSError, ValueError, sqlite3.Error) as exc:
         parser.exit(1, f"Error: {exc}\n")
 
     print(f"Report generated: {result}")
