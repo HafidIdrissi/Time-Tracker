@@ -361,5 +361,115 @@ class CategorizerTests(unittest.TestCase):
                     self.assertEqual(before, path.read_bytes())
 
 
+class ApplicationRestrictionTests(unittest.TestCase):
+    def _load(self, categories: list[dict]) -> object:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(json.dumps({"categories": categories}), encoding="utf-8")
+            return load_categorizer(path)
+
+    def test_keyword_match_requires_listed_application(self) -> None:
+        categorizer = self._load(
+            [
+                {
+                    "name": "Design",
+                    "color": "#14b8a6",
+                    "keywords": ["mockup"],
+                    "applications": ["DesignTool.exe"],
+                }
+            ]
+        )
+        self.assertEqual(
+            categorizer.categorize("designtool.EXE", "Homepage mockup"),
+            ("Design", "#14b8a6"),
+        )
+        self.assertEqual(
+            categorizer.categorize("browser.exe", "Homepage mockup"),
+            ("Other", "#64748b"),
+        )
+        self.assertEqual(
+            categorizer.categorize("designtool.exe", "Notes"),
+            ("Other", "#64748b"),
+        )
+
+    def test_idle_outcome_ignores_restricted_rule(self) -> None:
+        categorizer = self._load(
+            [
+                {
+                    "name": "Design",
+                    "color": "#14b8a6",
+                    "keywords": ["mockup"],
+                    "applications": ["DesignTool.exe"],
+                }
+            ]
+        )
+        self.assertEqual(
+            categorizer.categorize("designtool.exe", "Homepage mockup", is_idle=True),
+            ("Idle", "#94a3b8"),
+        )
+        self.assertEqual(
+            categorizer.categorize("browser.exe", "Homepage mockup", is_idle=True),
+            ("Idle", "#94a3b8"),
+        )
+
+    def test_omitted_applications_keeps_keyword_only_behaviour(self) -> None:
+        categorizer = self._load(
+            [{"name": "Work", "color": "#111111", "keywords": ["mockup"]}]
+        )
+        self.assertEqual(categorizer.categories[0].applications, None)
+        self.assertEqual(
+            categorizer.categorize("browser.exe", "Homepage mockup"),
+            ("Work", "#111111"),
+        )
+
+    def test_first_rule_precedence_skips_non_listed_application(self) -> None:
+        categorizer = self._load(
+            [
+                {
+                    "name": "Design",
+                    "color": "#111111",
+                    "keywords": ["mockup"],
+                    "applications": ["DesignTool.exe"],
+                },
+                {"name": "Browsing", "color": "#222222", "keywords": ["mockup"]},
+            ]
+        )
+        self.assertEqual(
+            categorizer.categorize("browser.exe", "mockup"),
+            ("Browsing", "#222222"),
+        )
+
+    def test_invalid_applications_report_indexed_errors(self) -> None:
+        cases = {
+            "empty list": ([], "categories[0].applications must be a non-empty list"),
+            "not a list": ("Tool.exe", "categories[0].applications must be a non-empty list"),
+            "blank name": (
+                ["Tool.exe", " "],
+                "'categories[0].applications[1]' must be a non-empty string",
+            ),
+            "non-string name": (
+                [1],
+                "'categories[0].applications[0]' must be a non-empty string",
+            ),
+        }
+        for label, (applications, expected) in cases.items():
+            with self.subTest(label):
+                payload = {
+                    "categories": [
+                        {
+                            "name": "Work",
+                            "keywords": ["code"],
+                            "applications": applications,
+                        }
+                    ]
+                }
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "config.json"
+                    path.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaises(CategoryConfigError) as raised:
+                        load_categorizer(path)
+                self.assertIn(expected, str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
