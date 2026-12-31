@@ -14,6 +14,7 @@ class Category:
     name: str
     color: str
     keywords: tuple[str, ...]
+    applications: tuple[str, ...] | None = None
 
 
 class CategoryConfigError(ValueError):
@@ -40,7 +41,12 @@ class Categorizer:
             return "Idle", "#94a3b8"
 
         haystack = f"{application} {window_title}".casefold()
+        application_key = application.casefold()
         for category in self.categories:
+            if category.applications is not None and not any(
+                name.casefold() == application_key for name in category.applications
+            ):
+                continue
             if any(keyword.casefold() in haystack for keyword in category.keywords):
                 return category.name, category.color
         return self.default_name, self.default_color
@@ -113,7 +119,27 @@ def load_categorizer(path: str | Path) -> Categorizer:
         )
         if name.casefold() in seen_names:
             raise CategoryConfigError(f"Duplicate category: {name}")
+        applications: tuple[str, ...] | None = None
+        if "applications" in item:
+            raw_applications = item["applications"]
+            if not isinstance(raw_applications, list) or not raw_applications:
+                raise CategoryConfigError(
+                    f"categories[{index}].applications must be a non-empty list"
+                )
+            applications = tuple(
+                _required_string(
+                    application, f"categories[{index}].applications[{position}]"
+                )
+                for position, application in enumerate(raw_applications)
+            )
         seen_names.add(name.casefold())
-        categories.append(Category(name=name, color=color, keywords=clean_keywords))
+        categories.append(
+            Category(
+                name=name,
+                color=color,
+                keywords=clean_keywords,
+                applications=applications,
+            )
+        )
 
     return Categorizer(categories, default_name, default_color)

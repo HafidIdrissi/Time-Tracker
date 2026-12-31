@@ -346,6 +346,55 @@ class ReportProgressTests(unittest.TestCase):
         self.app.messages.put((kind2, payload2))
         self._process_once()
         self.startfile.assert_called_once_with(str(payload2))
-    
+
+    # --- Replacement confirmation ---
+
+    def test_existing_report_cancel_keeps_file_and_starts_no_worker(self) -> None:
+        self.app.report_date.set("2026-07-20")
+        self.reports.mkdir(parents=True, exist_ok=True)
+        output = self.reports / "report-2026-07-20.html"
+        output.write_text("fictional saved report", encoding="utf-8")
+        self.askyesno.return_value = False
+        with mock.patch("threading.Thread") as thread_cls:
+            self.app.generate_selected_report()
+        self.askyesno.assert_called_once()
+        thread_cls.assert_not_called()
+        self.assertEqual(output.read_text(encoding="utf-8"), "fictional saved report")
+        self.assertEqual(str(self.app.report_button.cget("state")), "normal")
+
+    def test_existing_report_confirm_starts_one_worker(self) -> None:
+        self.app.report_date.set("2026-07-20")
+        self.reports.mkdir(parents=True, exist_ok=True)
+        (self.reports / "report-2026-07-20.html").write_text("old", encoding="utf-8")
+        self.askyesno.return_value = True
+        with mock.patch("threading.Thread") as thread_cls:
+            self.app.generate_selected_report()
+        self.askyesno.assert_called_once()
+        thread_cls.assert_called_once()
+
+    def test_absent_report_starts_worker_without_prompt(self) -> None:
+        self.app.report_date.set("2026-07-20")
+        with mock.patch("threading.Thread") as thread_cls:
+            self.app.generate_selected_report()
+        self.askyesno.assert_not_called()
+        thread_cls.assert_called_once()
+
+    def test_confirmed_replacement_that_fails_keeps_old_file_and_restores_controls(self) -> None:
+        self.app.report_date.set("2026-07-20")
+        self.reports.mkdir(parents=True, exist_ok=True)
+        output = self.reports / "report-2026-07-20.html"
+        output.write_text("fictional saved report", encoding="utf-8")
+        (self.base / "config.json").write_text("{ invalid JSON", encoding="utf-8")
+        self.askyesno.return_value = True
+        with mock.patch("threading.Thread") as thread_cls:
+            self.app.generate_selected_report()
+        thread_cls.assert_called_once()
+        thread_cls.call_args.kwargs["target"](*thread_cls.call_args.kwargs["args"])
+        self._process_once()
+        self.assertEqual(output.read_text(encoding="utf-8"), "fictional saved report")
+        self.assertEqual(str(self.app.report_button.cget("state")), "normal")
+        self.assertEqual(str(self.app.report_date_entry.cget("state")), "normal")
+        self.assertIsNone(self.app.report_output_path)
+
 if __name__ == "__main__":
     unittest.main()
