@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -71,6 +72,19 @@ class TrackCliTests(unittest.TestCase):
                         f"{option} must be finite and greater than zero",
                         "\n".join(logs.output),
                     )
+
+    def test_database_failure_logs_a_concise_error_and_exits_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            # A directory cannot be opened as a SQLite database file.
+            with (
+                mock.patch("sys.argv", ["track.py", "--database", directory]),
+                mock.patch("track.WindowsActivityProvider"),
+                mock.patch("track.ActivityTracker") as tracker_cls,
+                self.assertLogs(level="ERROR") as logs,
+            ):
+                self.assertEqual(track.main(), 1)
+        tracker_cls.assert_not_called()
+        self.assertIn("unable to open database file", "\n".join(logs.output))
 
     def test_keyboard_interrupt_stops_the_tracker_and_closes_the_database(self) -> None:
         database = mock.MagicMock()
