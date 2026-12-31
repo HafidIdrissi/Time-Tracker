@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import logging
 import math
+import sqlite3
 import threading
 from pathlib import Path
 
@@ -71,7 +72,14 @@ def main() -> int:
             # threading.Timer raises OverflowError in its thread above this limit, so reject it up front.
             raise ValueError(f"--duration must be at most {threading.TIMEOUT_MAX:g} seconds")
         provider = WindowsActivityProvider()
-        with ActivityDatabase(args.database) as database:
+        try:
+            database_context = ActivityDatabase(args.database)
+        except OSError as exc:
+            # Only failures opening the database path are treated as expected here;
+            # other OS errors keep their traceback.
+            logging.error("%s", exc)
+            return 1
+        with database_context as database:
             tracker = ActivityTracker(
                 database=database,
                 provider=provider,
@@ -91,7 +99,7 @@ def main() -> int:
             finally:
                 if deadline is not None:
                     deadline.cancel()
-    except (RuntimeError, ValueError) as exc:
+    except (RuntimeError, ValueError, sqlite3.Error) as exc:
         logging.error("%s", exc)
         return 1
     return 0

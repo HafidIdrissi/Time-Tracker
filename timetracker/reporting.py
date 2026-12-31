@@ -25,6 +25,17 @@ class ReportPeriod:
     color: str
 
 
+def _same_file(left: Path, right: Path) -> bool:
+    """Return True when two paths resolve to the same file, including hard links."""
+
+    if left.resolve() == right.resolve():
+        return True
+    try:
+        return left.exists() and right.exists() and left.samefile(right)
+    except OSError:
+        return False
+
+
 def local_midnight(day: date) -> datetime:
     """Create local midnight while respecting the offset for that specific date."""
 
@@ -317,12 +328,17 @@ def generate_report(
 ) -> Path:
     """Generate a report file and return its resolved path."""
 
+    destination = Path(output_path)
+    if _same_file(Path(database_path), destination):
+        raise ValueError(
+            "The report output must be a different file from the activity database"
+        )
+
     range_start = local_midnight(start_day)
     range_end = local_midnight(end_day + timedelta(days=1))
     with ActivityDatabase(database_path) as database:
         periods = collect_periods(database, categorizer, range_start, range_end)
     html = render_html(periods, start_day, end_day)
-    destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(html, encoding="utf-8")
     return destination.resolve()
