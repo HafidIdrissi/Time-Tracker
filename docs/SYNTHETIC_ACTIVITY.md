@@ -98,10 +98,10 @@ print(f"local_day={local_day}")
 
 Replace the fictional titles and the aware timestamps with the smallest
 history that still shows the bug. Then generate a report from that database
-only. Quote the printed paths:
+only. Use the interpreter of the checkout's `.venv` and quote the printed paths:
 
 ```powershell
-python report.py --database "<database>" --date <local_day> --config config.example.json --output "<report>"
+.\.venv\Scripts\python.exe report.py --database "<database>" --date <local_day> --config config.example.json --output "<report>"
 ```
 
 `--date` is a local calendar day. Use the printed `local_day` so these UTC
@@ -124,7 +124,7 @@ Minimal history (aware timestamps):
 - 2026-07-20 09:15–09:30 UTC, Idle, "No keyboard or mouse activity"
 
 Command:
-python report.py --database "<database>" --date <local_day> --config config.example.json --output "<report>"
+.\.venv\Scripts\python.exe report.py --database "<database>" --date <local_day> --config config.example.json --output "<report>"
 
 Expected (config.example.json, report limited to the printed local day):
 - Active time: 15 min
